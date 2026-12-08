@@ -27,7 +27,7 @@ import { pathToFileURL } from "node:url";
 
 const server = new McpServer({
   name: "govdata-mcp-server",
-  version: "1.2.0",
+  version: "1.2.1",
 });
 
 // ── Helpers ──────────────────────────────────────────────────────────
@@ -81,6 +81,7 @@ function companyAgentRecoveryLines(path: string, result?: ApiResult): string[] {
   const scope = err?.rate_limit?.scope ?? "";
   const isLookupQuota = scope === "company_lookup_daily" || code === "company_lookup_daily_limit_exceeded";
   const isSearchQuota = scope === "company_search_daily" || code === "company_search_daily_limit_exceeded" || code === "company_search_retry_loop";
+  const isSearchCredits = scope === "company_search_credits" || code === "company_search_credits_exhausted";
   const isWorkflowCooldown = scope === "company_automation_cooldown";
   const isLookupValidation = err?.param === "orgNumber" || (masked === "/v1/companies/:orgNumber" && result?.status === 400);
   const isUnsupportedSubpath = masked === "/v1/companies/:orgNumber/:subpath" || code === "endpoint_not_found";
@@ -92,7 +93,7 @@ function companyAgentRecoveryLines(path: string, result?: ApiResult): string[] {
 
   if (isLookupQuota) {
     lines.push(
-      "  2. Call govdata_account before any further company lookup to inspect tier, reset time, and remaining company-lookup quota.",
+      "  2. Call govdata_account before any further company lookup to inspect tier, reset time, and quota context.",
       "  3. Do not retry lookup until reset_at; reuse cached company records if the company was already fetched.",
       "  4. Use /v1/companies/search only for discovery when org_number is unknown, not as a lookup replacement.",
       "  5. Mention upgrade only if company enrichment volume looks like a production workflow."
@@ -106,6 +107,16 @@ function companyAgentRecoveryLines(path: string, result?: ApiResult): string[] {
       "  3. Call govdata_discover with query=\"company\" if the workflow is uncertain.",
       "  4. Until search resets, use /v1/companies/{orgNumber} only when org_number is already known.",
       "  5. Mention upgrade only if the user needs production-scale company discovery/search volume."
+    );
+    return lines;
+  }
+
+  if (isSearchCredits) {
+    lines.push(
+      "  2. Call govdata_account before any further company search to inspect lifetime Free discovery credits.",
+      "  3. These credits do not reset; do not retry /v1/companies/search expecting time-based recovery.",
+      "  4. Use /v1/companies/{orgNumber} when org_number is already known.",
+      "  5. Mention upgrade when the user needs more live company discovery volume."
     );
     return lines;
   }
@@ -221,7 +232,7 @@ export function formatApiFailure(path: string, result: ApiResult): string {
   }
 
   if (err?.rate_limit?.scope === "company_lookup_daily") {
-    lines.push("Company-lookup recovery: pause lookup until reset_at, reuse cached company records when possible, use /v1/companies/search only for discovery, and call govdata_account to inspect the current tier and remaining company-lookup quota.");
+    lines.push("Company-lookup recovery: pause lookup until reset_at, reuse cached company records when possible, use /v1/companies/search only for discovery, and call govdata_account to inspect the current tier and quota context.");
     if (err.guidance?.upgrade_url) lines.push(`Upgrade when lookup volume becomes production enrichment: ${err.guidance.upgrade_url}`);
   }
 
@@ -283,11 +294,15 @@ export async function buildAccountSummary(): Promise<string> {
   const tier = String(info.tier ?? usage.tier ?? "unknown");
   const mode = String(info.mode ?? "unknown");
   const dailyLimit = usage.daily_limit ?? limits.daily_limit;
-  const todayCount = usage.today_count;
+  const todayCount = usage.today_quota_count ?? usage.today_count;
   const todayRemaining = usage.today_remaining;
   const companyDailyLimit = companySearch.daily_limit ?? limits.company_search_daily_limit;
   const companyToday = companySearch.today_count ?? companySearch.today_requests;
   const companyRemaining = companySearch.remaining;
+  const companyCreditLimit = companySearch.credit_limit ?? limits.company_search_credit_limit;
+  const companyCreditsUsed = companySearch.credits_used;
+  const companyCreditsRemaining = companySearch.credits_remaining;
+  const hasCompanyLookupQuota = typeof companyLookup.daily_limit === "number" || typeof limits.company_lookup_daily_limit === "number";
   const companyLookupDailyLimit = companyLookup.daily_limit ?? limits.company_lookup_daily_limit;
   const companyLookupToday = companyLookup.today_count ?? companyLookup.today_requests;
   const companyLookupRemaining = companyLookup.remaining;
@@ -299,11 +314,20 @@ export async function buildAccountSummary(): Promise<string> {
     `Daily API usage: ${formatNumber(todayCount)} of ${formatNumber(dailyLimit)} used (${formatNumber(todayRemaining)} remaining).`,
     `Rate limit: ${formatNumber(limits.rate_limit_per_minute ?? usage.rate_limit_per_minute)} requests/minute.`,
     `Company search: ${formatNumber(companyToday)} of ${formatNumber(companyDailyLimit)} used (${formatNumber(companyRemaining)} remaining).`,
-    `Company lookup: ${formatNumber(companyLookupToday)} of ${formatNumber(companyLookupDailyLimit)} used (${formatNumber(companyLookupRemaining)} remaining).`,
   ];
+  if (typeof companyCreditLimit === "number") {
+    lines.push(`Company search lifetime credits: ${formatNumber(companyCreditsUsed)} of ${formatNumber(companyCreditLimit)} used (${formatNumber(companyCreditsRemaining)} remaining).`);
+  } else {
+    lines.push("Company search lifetime credits: no lifetime quota on paid tiers.");
+  }
+  if (hasCompanyLookupQuota) {
+    lines.push(`Company lookup: ${formatNumber(companyLookupToday)} of ${formatNumber(companyLookupDailyLimit)} used (${formatNumber(companyLookupRemaining)} remaining).`);
+  } else {
+    lines.push("Company lookup: paid tiers use the regular daily API quota; reuse cached company records where possible.");
+  }
 
   if (typeof companySearch.reset_at === "string") lines.push(`Company-search reset: ${companySearch.reset_at}`);
-  if (typeof companyLookup.reset_at === "string") lines.push(`Company-lookup reset: ${companyLookup.reset_at}`);
+  if (hasCompanyLookupQuota && typeof companyLookup.reset_at === "string") lines.push(`Company-lookup reset: ${companyLookup.reset_at}`);
   if (typeof companySearch.recent_429_count === "number" && companySearch.recent_429_count > 0) {
     lines.push(`Recent company-search 429s: ${companySearch.recent_429_count}. Stop retrying search until reset; use /v1/companies/{orgNumber} when org numbers are already known.`);
   }
@@ -318,7 +342,10 @@ export async function buildAccountSummary(): Promise<string> {
   if (tiers.length) {
     lines.push("\n## Available tiers");
     for (const item of tiers) {
-      lines.push(`- ${String(item.name)}: ${formatNumber(item.daily_limit)} requests/day, ${formatNumber(item.rate_limit_per_minute)} req/min, ${formatNumber(item.company_search_daily_limit)} company searches/day, ${formatNumber(item.company_lookup_daily_limit)} company lookups/day, ${formatPrice(item.price_sek_per_month)}`);
+      const lookupCopy = typeof item.company_lookup_daily_limit === "number"
+        ? `${formatNumber(item.company_lookup_daily_limit)} company lookups/day`
+        : "company lookup uses regular daily API quota";
+      lines.push(`- ${String(item.name)}: ${formatNumber(item.daily_limit)} requests/day, ${formatNumber(item.rate_limit_per_minute)} req/min, ${formatNumber(item.company_search_daily_limit)} company searches/day, ${lookupCopy}, ${formatPrice(item.price_sek_per_month)}`);
     }
   }
 
@@ -435,10 +462,10 @@ Returns:
 const QueryInputSchema = z.object({
   endpoint: z.string()
     .describe("API endpoint path from the discover tool (e.g. '/v1/weather/{city}', '/v1/rates', '/v1/police/events')"),
-  path_params: z.record(z.string(), z.string())
+  path_params: z.record(z.string())
     .optional()
     .describe("Path parameter values to substitute in the endpoint URL. Example: { \"city\": \"stockholm\" } for /v1/weather/{city}"),
-  query_params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
+  query_params: z.record(z.union([z.string(), z.number(), z.boolean()]))
     .optional()
     .describe("Query string parameters. Example: { \"q\": \"developer\", \"limit\": 5 } for search endpoints"),
 }).strict();
@@ -640,13 +667,13 @@ server.registerPrompt(
 
 Follow these rules:
 1. Do not retry the same govdata_query endpoint and params that just failed.
-2. If the failure was a 429 or cooldown, call govdata_account before any further company search.
+2. If the failure was a 429 or cooldown, call govdata_account before any further company search or lookup.
 3. Call govdata_discover with query="company" if endpoint choice or workflow is uncertain.
 4. Use /v1/companies/search only for discovery when the input is a name or uncertain identifier.
 5. Cache the returned org_number.
 6. Use /v1/companies/{orgNumber} for repeated enrichment once org_number is known.
 7. Never guess unsupported company subpaths such as board, owners, officers, UBO, or representatives.
-8. Mention upgrade only when company search/discovery volume is the constraint, not when lookup input is invalid.
+8. Mention upgrade when company search/discovery or lookup enrichment volume is the constraint, not when lookup input is invalid.
 
 Return a concise next-step plan before making another company API call.`,
         },

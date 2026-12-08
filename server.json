@@ -1,18 +1,19 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.vinvuk/apiverket-mcp",
-  "title": "Apiverket",
-  "description": "Query Swedish public data with endpoint discovery, family workflow playbooks, structured recovery, and account limit context.",
+  "title": "Apiverket — Swedish Public Data",
+  "description": "Query Swedish public data across 45+ agencies: companies, SCB stats, weather, trains, and laws.",
+  "websiteUrl": "https://apiverket.se/integrations/mcp",
   "repository": {
     "url": "https://github.com/vinvuk/apiverket-mcp",
     "source": "github"
   },
-  "version": "1.2.0",
+  "version": "1.2.1",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "apiverket-mcp-server",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "transport": {
         "type": "stdio"
       },
@@ -25,7 +26,7 @@
           "name": "GOVDATA_API_URL"
         },
         {
-          "description": "Apiverket API key. Use sk_test_demo for sandbox setup; use a sk_live_* key from Apiverket for real production data.",
+          "description": "Apiverket API key. Use sk_test_demo for sandbox setup; use a sk_live_* key from https://apiverket.se/login for real production data.",
           "isRequired": false,
           "format": "string",
           "isSecret": true,
