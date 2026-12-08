@@ -2,30 +2,40 @@
 
 <!-- mcp-name: io.github.vinvuk/apiverket-mcp -->
 
-An MCP (Model Context Protocol) server that gives AI assistants access to Swedish public data through the [Apiverket API](https://apiverket.se). It works with Claude Code, Claude Desktop, Cursor, VS Code, Gemini CLI-style MCP clients, and other MCP-compatible tools.
+[![npm version](https://img.shields.io/npm/v/apiverket-mcp-server.svg)](https://www.npmjs.com/package/apiverket-mcp-server)
+[![Glama MCP Server](https://glama.ai/mcp/servers/vinvuk/apiverket-mcp/badge)](https://glama.ai/mcp/servers/vinvuk/apiverket-mcp)
 
-## What it does
+An MCP (Model Context Protocol) server that gives AI assistants access to Swedish public data across **45+ government agencies and 280+ REST endpoints** through the [Apiverket API](https://apiverket.se) ([English overview](https://apiverket.se/en)). Works with Claude Desktop, Claude Code, Cursor, VS Code, Gemini CLI, and other MCP-compatible clients.
+
+- **Interactive MCP setup guide:** https://apiverket.se/integrations/mcp
+- **Data source catalog (46 Swedish agencies):** https://apiverket.se/data-sources
+- **Apiverket Kommun (Stockholm County municipal council documents):** https://kommun.apiverket.se/
+- **OpenAPI reference & searchable endpoints:** https://apiverket.se/docs · https://apiverket.se/endpoints
+
+## What It Does
 
 | Tool | Purpose |
 |------|---------|
-| `govdata_discover` | Search and browse supported Apiverket endpoints before choosing a path |
-| `govdata_query` | Call a discovered endpoint and return structured JSON or recovery guidance |
-| `govdata_account` | Inspect sanitized key mode, tier, daily usage, company-search/company-lookup quota, and upgrade-relevant limits |
+| `govdata_discover` | Search and browse supported Apiverket endpoints and workflow playbooks before choosing a path |
+| `govdata_query` | Call a discovered endpoint and return structured JSON with source attribution or recovery guidance |
+| `govdata_account` | Inspect sanitized key mode (`test`/`live`), tier, daily usage, company-search/company-lookup quota, and reset windows |
 
-Agents should call `govdata_discover` before `govdata_query` instead of guessing `/v1` paths. After a 429 or when a user asks about limits, agents should call `govdata_account`.
+Agents should always call `govdata_discover` before `govdata_query` instead of guessing `/v1` paths. After a `429` or when a user asks about limits, agents should call `govdata_account`.
 
 ## How Agents Should Use Apiverket
 
-1. Discover: call `govdata_discover` with the user's topic, not a guessed path.
-2. Check context: call `govdata_account` for quota, tier, and production-readiness questions.
-3. Query: call `govdata_query` only with a supported endpoint returned by discovery.
-4. Recover: if a request fails, use the structured recovery guidance before retrying.
+1. **Discover:** call `govdata_discover` with the user's topic, not a guessed path.
+2. **Check context:** call `govdata_account` for quota, tier, and production-readiness questions.
+3. **Query:** call `govdata_query` only with a supported endpoint returned by discovery.
+4. **Recover:** if a request fails, follow the structured recovery guidance instead of retrying in a loop.
 
-Discovery includes family workflows for transport, weather, geography, municipalities, jobs, government, culture, education, tourism, environment, and company data. These workflows explain search/list/detail patterns, required codes, coordinates, date formats, pagination, and common recovery steps.
+Discovery includes family playbooks for companies (Bolagsverket + SCB), statistics (SCB + Kolada), weather & environment (SMHI, Naturvårdsverket, SGU), transport (Trafikverket + ResRobot), geography (Lantmäteriet), jobs & skills (Arbetsförmedlingen JobTech + JobEd Connect), parliament & laws (Riksdagen, SFS, SOU), police, health, education, and culture (Libris, Riksarkivet, K-samsök).
 
 ## Quick Start
 
-### Claude Code / Claude Desktop
+### Claude Desktop / Claude Code / Cursor
+
+Add to `claude_desktop_config.json` or `.cursor/mcp.json`:
 
 ```json
 {
@@ -42,12 +52,13 @@ Discovery includes family workflows for transport, weather, geography, municipal
 }
 ```
 
-### Cursor / VS Code
+### VS Code (`.vscode/mcp.json`)
 
 ```json
 {
   "servers": {
     "apiverket": {
+      "type": "stdio",
       "command": "npx",
       "args": ["-y", "apiverket-mcp-server"],
       "env": {
@@ -76,37 +87,48 @@ Discovery includes family workflows for transport, weather, geography, municipal
 }
 ```
 
-## Keys And Limits
+## Keys and Limits
 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `GOVDATA_API_URL` | `https://apiverket.se` | Apiverket API base URL |
-| `GOVDATA_API_KEY` | `sk_test_demo` | Sandbox key by default. Use a `sk_live_*` key from Apiverket for real production data. |
+| `GOVDATA_API_KEY` | `sk_test_demo` | Sandbox key by default. Create a free `sk_live_*` key at [apiverket.se/login](https://apiverket.se/login) for live agency data. |
 
-`sk_test_demo` is for setup and safe sandbox responses. It is useful for checking that your MCP client is wired correctly, but production workflows should use a live key. Free live keys are good for exploration; upgrade when daily API or company-search limits block a real workflow.
+`sk_test_demo` returns deterministic sandbox fixtures so you can verify your MCP client setup in seconds without an account. Never present sandbox fixtures as live facts. Free live keys include 200 requests/day for personal evaluation; see [pricing & quotas](https://apiverket.se/pricing) for commercial plans.
 
 ## Company Data With Agents
 
-Company search and company lookup have different jobs:
+Company search and company lookup have distinct roles and quotas:
 
-1. Use `govdata_discover(query: "company")` to find the supported company endpoints.
+1. Use `govdata_discover(query: "company")` to inspect the supported company endpoints.
 2. Use `/v1/companies/search` when the user only has a company name or uncertain organisation number.
-3. Cache the returned `org_number`.
+3. Cache the selected `org_number`.
 4. Use `/v1/companies/{orgNumber}` for repeated enrichment and automation.
-5. If company search returns 429, stop retrying until `reset_at`; use lookup when org numbers are already known.
+5. If company search returns `429`, stop retrying until `reset_at` (or note exhausted Free lifetime discovery credits); use lookup when org numbers are already known.
 
-Company search and live company lookup have separate daily quota context by tier. `govdata_account` shows the configured key tier, remaining company-search quota, remaining company-lookup quota, reset time, and available upgrade tiers. Apiverket does not expose company board, officer, owner, or UBO subresource paths through the company API.
+`govdata_account` reports the configured key tier, remaining company-search daily/lifetime quota, company-lookup quota, reset timestamps, and available tiers without exposing secrets. Apiverket does not expose board, officer, owner, or UBO subresource paths on the company endpoint.
 
 ## Common Family Workflows
 
 | Family | Good first query | Agent workflow |
 |--------|------------------|----------------|
-| Transport | `govdata_discover(query: "train departures")` | Use station codes for `/v1/transport/trains/{station}`; use stop IDs for `/v1/transit/departures`; list datasets before transport statistics. |
-| Weather | `govdata_discover(query: "weather forecast")` | Use city endpoints for simple weather, warnings for national alerts, and station/lat/lon flows for air quality or observations. |
-| Geography & municipalities | `govdata_discover(query: "municipality population")` | Find official municipality/county/place codes first; search KPIs before municipality KPI detail calls; request geometry only when needed. |
-| Jobs | `govdata_discover(query: "jobs taxonomy")` | Use `/v1/jobs/search` for ordinary search; use taxonomy types/concepts/autocomplete for controlled filters. |
-| Government & safety | `govdata_discover(query: "parliament documents")` | Choose calendar, documents, members, committees, SFS, SOU, police events, or police stations based on the question. |
-| Culture, education & environment | `govdata_discover(query: "school search")` | Search first, then reuse returned IDs/codes for detail endpoints; ensure `q`, municipality, type, or coordinates are present. |
+| Companies | `govdata_discover(query: "company")` | Search by name once via `/v1/companies/search`, confirm match, cache `org_number`, then call `/v1/companies/{orgNumber}`. |
+| Transport | `govdata_discover(query: "train departures")` | Search `/v1/transport/stations` for station signatures (`Cst`, `G`), use stop IDs for `/v1/transit/departures`, and pass `lat`/`lon`/`radius_km` for road traffic situations. |
+| Weather & Energy | `govdata_discover(query: "electricity prices")` | Combine `/v1/energy/electricity/{area}` (`SE1`–`SE4`) with `/v1/weather/{city}/forecast` and `/v1/power-grid/status`. |
+| Geography & Municipalities | `govdata_discover(query: "municipality population")` | Find municipality/county/place codes first; search Kolada KPIs before KPI detail calls. |
+| Parliament & Law | `govdata_discover(query: "parliament documents")` | Query SFS statutes (`/v1/parliament/sfs`), SOU inquiries (`/v1/parliament/sou`), bills, members, committees, or votes. |
+| Jobs, Education & Culture | `govdata_discover(query: "school search")` | Search first, then reuse returned IDs/ISBNs/codes for detail endpoints. |
+
+## Developer Guides (English & Svenska)
+
+- [Connect Swedish Public Data via MCP](https://apiverket.se/guides/swedish-public-data-mcp) · [Svensk guide](https://apiverket.se/sv/guider/mcp-svensk-data)
+- [Swedish Company Search & Lookup API (Bolagsverket + SCB)](https://apiverket.se/guides/swedish-company-data-api) · [Svensk guide](https://apiverket.se/sv/guider/foretagsdata-api)
+- [How to Get Swedish Weather Data via API (SMHI)](https://apiverket.se/guides/swedish-weather-api) · [Svensk guide](https://apiverket.se/sv/guider/vader-api)
+- [SCB Statistics API Without Cell Limits](https://apiverket.se/guides/scb-statistics-api) · [Svensk guide](https://apiverket.se/sv/guider/scb-statistik-api)
+- [Swedish Electricity Spot Price API (SE1–SE4)](https://apiverket.se/guides/swedish-electricity-price-api) · [Svensk guide](https://apiverket.se/sv/guider/elpris-api)
+- [Trafikverket Train, Station & Traffic API](https://apiverket.se/guides/trafikverket-train-traffic-api) · [Svensk guide](https://apiverket.se/sv/guider/trafikverket-api)
+- [Swedish Laws (SFS), SOU & Riksdagen API](https://apiverket.se/guides/riksdagen-sfs-law-api) · [Svensk guide](https://apiverket.se/sv/guider/riksdagen-sfs-api)
+- [Municipal Council Documents & Minutes API (Apiverket Kommun)](https://apiverket.se/guides/municipal-council-documents-api) · [Svensk guide](https://apiverket.se/sv/guider/kommunala-handlingar-api)
 
 ## Tool Examples
 
@@ -116,15 +138,14 @@ govdata_discover(query: "electricity prices")
 govdata_discover(category: "Weather & Climate")
 govdata_discover(query: "train departures")
 govdata_discover(query: "municipality KPI")
-govdata_discover(query: "jobs taxonomy")
+govdata_discover(query: "parliament sfs")
 
 # Query data after discovery
 govdata_query(endpoint: "/v1/weather/{city}", path_params: {city: "stockholm"})
+govdata_query(endpoint: "/v1/energy/electricity/{area}", path_params: {area: "SE3"})
 govdata_query(endpoint: "/v1/transport/trains/{station}", path_params: {station: "Cst"})
-govdata_query(endpoint: "/v1/jobs/search", query_params: {q: "developer", limit: 5})
-govdata_query(endpoint: "/v1/taxonomy/types")
+govdata_query(endpoint: "/v1/parliament/sfs", query_params: {year: "2026", limit: 5})
 govdata_query(endpoint: "/v1/companies/search", query_params: {q: "volvo", limit: 10})
-govdata_query(endpoint: "/v1/companies/{orgNumber}", path_params: {orgNumber: "5560125790"})
 
 # Inspect tier and quota state
 govdata_account()
@@ -137,20 +158,13 @@ git clone https://github.com/vinvuk/apiverket-mcp.git
 cd apiverket-mcp
 npm install
 npm run build
+npm run smoke:client
 ```
-
-## How It Works
-
-1. The MCP server runs locally over stdio.
-2. `govdata_discover` searches the built-in endpoint catalog without an API call.
-3. `govdata_query` calls Apiverket with the configured API key.
-4. Structured API errors are turned into recovery guidance for agents.
-5. Large responses are truncated with pagination guidance.
 
 ## Requirements
 
 - Node.js >= 18
-- An Apiverket API key, or `sk_test_demo` for sandbox setup
+- An Apiverket API key ([create free key](https://apiverket.se/login)), or `sk_test_demo` for sandbox evaluation
 
 ## License
 

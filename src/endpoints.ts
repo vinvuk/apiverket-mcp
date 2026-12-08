@@ -49,8 +49,8 @@ export const ENDPOINTS: Endpoint[] = [
   {
     "path": "/v1/rates/mortgage",
     "method": "get",
-    "summary": "Mortgage interest rates",
-    "description": "Returns current mortgage interest rates.",
+    "summary": "Current mortgage reference rate",
+    "description": "Returns Riksbanken's effective policy rate as a mortgage reference rate.",
     "category": "Economy & Finance",
     "parameters": []
   },
@@ -464,20 +464,38 @@ export const ENDPOINTS: Endpoint[] = [
     "path": "/v1/transport/traffic",
     "method": "get",
     "summary": "Get traffic situations",
-    "description": "Returns traffic situation data from Trafikverket, filterable by type and region.",
+    "description": "Returns live Trafikverket Datex II traffic situations for traffic messages, accidents and road work. Use type=olycka, type=vägarbete or type=hinder for supported Datex categories. For local views, provide lat, lon and radius_km together to filter on Datex coordinates, for example around Sundbyberg: lat=59.3613&lon=17.9711&radius_km=10. Records without coordinates are excluded when radius filtering is used. The region parameter is accepted for compatibility but is not a verified Datex live filter. For a simpler Sveriges Radio-based fallback for general local traffic information, use /v1/traffic/messages; for train disruptions use /v1/transport/train-messages.",
     "category": "Transport & Infrastructure",
     "parameters": [
       {
         "name": "type",
         "in": "query",
         "required": false,
-        "description": "Filter by situation type"
+        "description": "Filter by supported Datex situation type: olycka, vägarbete or hinder"
       },
       {
         "name": "region",
         "in": "query",
         "required": false,
-        "description": "Filter by region"
+        "description": "Accepted for compatibility; not a verified Datex live filter. Prefer lat, lon and radius_km for local traffic filtering."
+      },
+      {
+        "name": "lat",
+        "in": "query",
+        "required": false,
+        "description": "Latitude for local radius filtering. Must be provided with lon and radius_km."
+      },
+      {
+        "name": "lon",
+        "in": "query",
+        "required": false,
+        "description": "Longitude for local radius filtering. Must be provided with lat and radius_km."
+      },
+      {
+        "name": "radius_km",
+        "in": "query",
+        "required": false,
+        "description": "Radius in kilometers for local traffic filtering, 1-100. Must be provided with lat and lon."
       },
       {
         "name": "offset",
@@ -494,17 +512,80 @@ export const ENDPOINTS: Endpoint[] = [
     ]
   },
   {
+    "path": "/v1/transport/stations",
+    "method": "get",
+    "summary": "List or search Trafikverket train stations",
+    "description": "Returns Trafikverket's advertised train stations with canonical signatures and official names. Use a selected signature for train departures and arrivals.",
+    "category": "Transport & Infrastructure",
+    "guidance": {
+      "whenToUse": "Use station discovery when the user has a station name but not a canonical Trafikverket signature.",
+      "workflow": [
+        "Search or list stations and select the most relevant canonical signature.",
+        "Cache the returned signature.",
+        "Call /v1/transport/trains/{station} with that signature for departures and arrivals."
+      ],
+      "constraints": [
+        "q is optional; when provided it must be between 2 and 100 characters.",
+        "Test keys return the curated sandbox station directory; live keys return Trafikverket's advertised stations."
+      ],
+      "avoid": [
+        "Do not invent station signatures or repeatedly retry an unresolved train path.",
+        "Do not treat manual compatibility aliases as canonical Trafikverket data."
+      ],
+      "examples": [
+        "/v1/transport/stations?q=central&limit=5",
+        "/v1/transport/trains/Cst"
+      ],
+      "recovery": [
+        "If a train path returns search_train_stations guidance, use this endpoint and retry with a returned signature."
+      ]
+    },
+    "parameters": [
+      {
+        "name": "q",
+        "in": "query",
+        "required": false,
+        "description": "Optional station name or signature search term (2-100 characters)"
+      },
+      {
+        "name": "offset",
+        "in": "query",
+        "required": false,
+        "description": "Pagination offset"
+      },
+      {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "description": "Page size (1-100)"
+      }
+    ]
+  },
+  {
     "path": "/v1/transport/trains/{station}",
     "method": "get",
     "summary": "Get train departures and arrivals",
-    "description": "Returns upcoming train departures and arrivals from Trafikverket.",
+    "description": "Returns upcoming train departures and arrivals from Trafikverket by canonical station signature or exact official station name. Use /v1/transport/stations for discovery.",
     "category": "Transport & Infrastructure",
+    "guidance": {
+      "whenToUse": "Use train lookup when you already have a canonical Trafikverket station signature or exact official station name.",
+      "workflow": [
+        "If the station signature is unknown, call /v1/transport/stations first.",
+        "Cache the returned signature and use it for repeated train lookups."
+      ],
+      "avoid": [
+        "Do not guess station signatures or auto-select a fuzzy station candidate."
+      ],
+      "recovery": [
+        "On search_train_stations guidance, use the station directory and retry with a returned signature."
+      ]
+    },
     "parameters": [
       {
         "name": "station",
         "in": "path",
         "required": true,
-        "description": "Station signature (e.g. Cst for Stockholm Central)"
+        "description": "Trafikverket station signature or exact official station name"
       }
     ]
   },
@@ -1816,7 +1897,7 @@ export const ENDPOINTS: Endpoint[] = [
       "quotaNotes": [
         "Live organisation-number lookup has its own Free allowance of 100/day.",
         "Paid tiers use the regular daily API quota as the practical company lookup limit.",
-        "Call govdata_account to inspect remaining company-lookup quota and reset time."
+        "For Free keys, call govdata_account to inspect remaining company-lookup quota and reset time. Paid tiers use the regular daily API quota."
       ]
     },
     "parameters": [
@@ -1851,7 +1932,8 @@ export const ENDPOINTS: Endpoint[] = [
       ],
       "quotaNotes": [
         "Company search has a separate daily quota: Free 20/day, Starter 100/day, Pro 500/day, Business 2000/day, Enterprise 10000/day.",
-        "Call govdata_account to inspect the current key tier, remaining company-search quota, company-lookup quota, and reset time."
+        "Free accounts also have 50 lifetime live company discovery credits shared by all keys on the account.",
+        "Call govdata_account to inspect the current key tier, remaining company-search quota, reset time, and Free lifetime credits."
       ],
       "upgradeTrigger": "If the user needs more daily company discovery/search volume, suggest upgrading from Free to a paid tier."
     },

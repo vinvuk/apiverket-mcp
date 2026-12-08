@@ -1,7 +1,7 @@
 {
   "name": "apiverket-mcp-server",
-  "version": "1.2.0",
-  "description": "MCP server for querying Swedish government data via Apiverket API",
+  "version": "1.2.1",
+  "description": "MCP server for querying 45+ Swedish government agencies and 280+ endpoints via the Apiverket API",
   "mcpName": "io.github.vinvuk/apiverket-mcp",
   "type": "module",
   "main": "dist/index.js",
@@ -28,7 +28,7 @@
     "type": "git",
     "url": "git+https://github.com/vinvuk/apiverket-mcp.git"
   },
-  "homepage": "https://github.com/vinvuk/apiverket-mcp#readme",
+  "homepage": "https://apiverket.se/integrations/mcp",
   "bugs": {
     "url": "https://github.com/vinvuk/apiverket-mcp/issues"
   },
@@ -43,7 +43,11 @@
     "scb",
     "smhi",
     "bolagsverket",
-    "trafikverket"
+    "trafikverket",
+    "riksdagen",
+    "sfs",
+    "kolada",
+    "elpriser"
   ],
   "license": "MIT",
   "engines": {

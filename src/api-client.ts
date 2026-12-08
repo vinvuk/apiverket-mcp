@@ -6,14 +6,14 @@
 /** Character limit for tool responses to avoid overwhelming the LLM context. */
 export const CHARACTER_LIMIT = 25_000;
 export const MCP_CLIENT_NAME = "apiverket-mcp";
-export const MCP_CLIENT_VERSION = "1.2.0";
+export const MCP_CLIENT_VERSION = "1.2.1";
 
 /**
- * Resolves the Apiverket API base URL from environment or defaults to localhost.
+ * Resolves the Apiverket API base URL from environment or defaults to production.
  * @returns The base URL without trailing slash
  */
 function getBaseUrl(): string {
-  return (process.env.GOVDATA_API_URL ?? "http://localhost:3010").replace(/\/$/, "");
+  return (process.env.GOVDATA_API_URL ?? "https://apiverket.se").replace(/\/$/, "");
 }
 
 /**

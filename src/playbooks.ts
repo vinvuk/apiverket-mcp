@@ -23,11 +23,13 @@ export const FAMILY_PLAYBOOKS: FamilyPlaybook[] = [
     workflow: [
       "For train departures, use /v1/transport/trains/{station} with a Trafikverket station name or short code such as Cst.",
       "For local public transport departures, use a ResRobot stop ID with /v1/transit/departures; if the user only has a name, ask for or derive the stop ID before querying.",
+      "For road traffic situations, use /v1/transport/traffic with limit and optional type=olycka, type=vägarbete or type=hinder. For local views, pass lat, lon and radius_km together so Apiverket filters Trafikverket Datex situations by coordinates.",
       "For transport statistics, list datasets first, then call /v1/transport/statistics with the selected dataset code.",
       "For nearby infrastructure such as EV chargers or parking, collect Swedish lat/lon coordinates first."
     ],
     constraints: [
       "Station, stop, dataset, county, road, lat, and lon values are not interchangeable.",
+      "/v1/transport/traffic accepts region for compatibility, but region is not a verified Datex live filter. Use lat, lon and radius_km for local road traffic views.",
       "Nearby endpoints need coordinates inside Sweden; do not invent coordinates when the user provided only a place name."
     ],
     recovery: [
@@ -41,6 +43,8 @@ export const FAMILY_PLAYBOOKS: FamilyPlaybook[] = [
     examples: [
       "govdata_discover(query: \"train departures\")",
       "govdata_query(endpoint: \"/v1/transport/trains/{station}\", path_params: {station: \"Cst\"})",
+      "govdata_query(endpoint: \"/v1/transport/traffic\", query_params: {lat: 59.3613, lon: 17.9711, radius_km: 10, limit: 5})",
+      "govdata_query(endpoint: \"/v1/transport/traffic\", query_params: {type: \"olycka\", lat: 59.3613, lon: 17.9711, radius_km: 20, limit: 5})",
       "govdata_query(endpoint: \"/v1/infrastructure/ev-chargers\", query_params: {lat: 59.33, lon: 18.07})"
     ]
   },
