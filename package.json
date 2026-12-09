@@ -1,7 +1,7 @@
 {
   "name": "apiverket-mcp-server",
   "version": "1.2.1",
-  "description": "MCP server for querying 45+ Swedish government agencies and 280+ endpoints via the Apiverket API",
+  "description": "MCP server for querying 46 Swedish public data sources (30+ government agencies & open registries) and 280+ endpoints via the Apiverket API",
   "mcpName": "io.github.vinvuk/apiverket-mcp",
   "type": "module",
   "main": "dist/index.js",

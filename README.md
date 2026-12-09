@@ -5,10 +5,10 @@
 [![npm version](https://img.shields.io/npm/v/apiverket-mcp-server.svg)](https://www.npmjs.com/package/apiverket-mcp-server)
 [![Glama MCP Server](https://glama.ai/mcp/servers/vinvuk/apiverket-mcp/badge)](https://glama.ai/mcp/servers/vinvuk/apiverket-mcp)
 
-An MCP (Model Context Protocol) server that gives AI assistants access to Swedish public data across **45+ government agencies and 280+ REST endpoints** through the [Apiverket API](https://apiverket.se) ([English overview](https://apiverket.se/en)). Works with Claude Desktop, Claude Code, Cursor, VS Code, Gemini CLI, and other MCP-compatible clients.
+An MCP (Model Context Protocol) server that gives AI assistants access to Swedish public data across **46 public data sources (30+ government agencies & open registries) and 280+ REST endpoints** through the [Apiverket API](https://apiverket.se) ([English overview](https://apiverket.se/en)). Works with Claude Desktop, Claude Code, Cursor, VS Code, Gemini CLI, and other MCP-compatible clients.
 
 - **Interactive MCP setup guide:** https://apiverket.se/integrations/mcp
-- **Data source catalog (46 Swedish agencies):** https://apiverket.se/data-sources
+- **Data source catalog (46 public data sources):** https://apiverket.se/data-sources
 - **Apiverket Kommun (Stockholm County municipal council documents):** https://kommun.apiverket.se/
 - **OpenAPI reference & searchable endpoints:** https://apiverket.se/docs · https://apiverket.se/endpoints
 
