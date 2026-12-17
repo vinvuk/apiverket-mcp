@@ -1,4 +1,6 @@
 # Apiverket MCP Server
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-vinvuk-apiverket-mcp-521a76a0/badge.svg)](https://www.tensorblock.co/mcp/servers/github-vinvuk-apiverket-mcp-521a76a0)
+
 
 <!-- mcp-name: io.github.vinvuk/apiverket-mcp -->
 
